@@ -18,7 +18,7 @@
 #   ~/.claude/hooks/sounds/*.mp3       the audio
 #   ~/.claude/hooks/sound-rules.json   your event -> sound mapping (kept on reinstall)
 #   ~/.claude/skills/sound-setup/      the /sound-setup wizard
-#   ~/.claude/settings.json            Stop + PostToolUse + Notification entries (merged, not replaced)
+#   ~/.claude/settings.json            Stop + StopFailure + PostToolUse + Notification entries (merged, not replaced)
 
 set -uo pipefail
 
@@ -94,7 +94,7 @@ if [ "$DO_UNINSTALL" = "1" ]; then
       # Drop our hooks from every event, then drop groups left empty, then
       # drop events left with no groups. Unrelated hooks are untouched.
       jq --arg m "$MARKER" '
-          reduce ["Stop","PostToolUse","Notification"][] as $e (.;
+          reduce ["Stop","StopFailure","PostToolUse","Notification"][] as $e (.;
             if (.hooks[$e]? // null) == null then .
             else
               .hooks[$e] |= (map(.hooks |= map(select((.command // "") | test($m) | not)))
@@ -282,9 +282,11 @@ else
         end;
 
       .hooks //= {}
-    | strip("Stop") | strip("PostToolUse") | strip("Notification")
+    | strip("Stop") | strip("StopFailure") | strip("PostToolUse") | strip("Notification")
     | .hooks.Stop //= []
     | .hooks.Stop += [{ matcher: "", hooks: [{ type: "command", command: $cmd, async: true }] }]
+    | .hooks.StopFailure //= []
+    | .hooks.StopFailure += [{ hooks: [{ type: "command", command: $cmd, async: true }] }]
     | if $git == 1 then
           .hooks.PostToolUse //= []
         | .hooks.PostToolUse += [{
@@ -298,7 +300,6 @@ else
           }]
         | .hooks.Notification //= []
         | .hooks.Notification += [{
-            matcher: "permission_prompt",
             hooks: [{ type: "command", command: $cmd, async: true }]
           }]
       else . end

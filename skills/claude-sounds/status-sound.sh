@@ -7,7 +7,9 @@
 #
 #   Stop         -> classify how the turn ended (+ how big it was)
 #   PostToolUse  -> a git/gh command just ran; did it succeed?
-#   Notification -> Claude is waiting on you (permission prompt)
+#   StopFailure  -> the turn died on an API error (failed)
+#   Notification -> permission_prompt, idle_prompt, agent_needs_input,
+#                   elicitation dialogs, agent_completed (other types silent)
 #
 # TURN-END EVENTS (Stop), first match wins:
 #   0. a `custom` regex rule in the rules file
@@ -143,14 +145,29 @@ if [ "${EVENT}" = "PostToolUse" ]; then
 # ------------------------------------------------- Notification: waiting ----
 elif [ "${EVENT}" = "Notification" ]; then
   case "${NOTIF_TYPE}" in
-    permission_prompt) EVENT_KEY="permission"; LABEL="waiting on you" ;;
+    permission_prompt)
+      EVENT_KEY="permission"; LABEL="waiting on you" ;;
+    idle_prompt|agent_needs_input|elicitation_dialog|elicitation_url_dialog)
+      EVENT_KEY="needs_input"; LABEL="hmmm" ;;
+    agent_completed)
+      EVENT_KEY="done_tiny"; LABEL="yep" ;;
     *) exit 0 ;;
   esac
 
+# ------------------------------------------- StopFailure: API error ended turn ---
+elif [ "${EVENT}" = "StopFailure" ]; then
+  EVENT_KEY="failed"; LABEL="bruh"
+
 # --------------------------------------------------------- Stop: turn end ---
 else
+  # Prefer the documented last_assistant_message field; fall back to parsing
+  # the transcript on builds that don't send it.
   LAST_MSG=""
-  if [ -n "${TRANSCRIPT}" ] && [ -r "${TRANSCRIPT}" ] && [ "${HAVE_JQ}" = "1" ]; then
+  if [ -n "${PAYLOAD}" ] && [ "${HAVE_JQ}" = "1" ]; then
+    LAST_MSG="$(printf '%s' "${PAYLOAD}" | jq -r '.last_assistant_message // empty' 2>/dev/null \
+      | grep -v '^[[:space:]]*$' | tail -40)"
+  fi
+  if [ -z "${LAST_MSG}" ] && [ -n "${TRANSCRIPT}" ] && [ -r "${TRANSCRIPT}" ] && [ "${HAVE_JQ}" = "1" ]; then
     LAST_MSG="$(jq -r 'select(.type=="assistant")
         | .message.content[]?
         | select(.type=="text")

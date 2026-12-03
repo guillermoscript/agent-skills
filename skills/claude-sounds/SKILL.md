@@ -148,14 +148,15 @@ Removes only its own entries; unrelated hooks and settings survive.
 
 ## How it works
 
-One dispatcher wired to three hook events:
+One dispatcher wired to four hook events:
 
 - **`Stop`** — reads the transcript, classifies the ending, counts the lines.
+- **`StopFailure`** — the turn ended on an API error → `failed`.
 - **`PostToolUse`** — matches `Bash` with `if` gating
   (`"if": "Bash(gh pr merge *)"`), so the hook process only spawns for commands
   it reacts to — no overhead on every other Bash call. Reads `tool_response` to
   tell success from failure.
-- **`Notification`** — `permission_prompt` only.
+- **`Notification`** — all types, no matcher: `permission_prompt` → `permission`; `idle_prompt`, `agent_needs_input`, elicitation dialogs → `needs_input`; `agent_completed` → `done_tiny`; the rest stay silent.
 
 Playback is detached, so a 10-second sound never delays your next prompt, and
 the hook always exits 0 so it can never block a turn.
@@ -166,7 +167,7 @@ the hook always exits 0 so it can never block a turn.
 open `/hooks`. Then check:
 
 ```bash
-jq '.hooks | keys' ~/.claude/settings.json    # expect Stop, PostToolUse, Notification
+jq '.hooks | keys' ~/.claude/settings.json    # expect Stop, StopFailure, PostToolUse, Notification
 ls ~/.claude/hooks/sounds/
 ```
 
